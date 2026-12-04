@@ -42,6 +42,16 @@ URL Supabase dan publishable/anon key di sisi browser memang terlihat oleh pengu
 
 File SQL dan panduan ini tidak perlu diunggah ke situs publik. Situs statis dan pustaka Tailwind/Supabase menggunakan CDN, sehingga browser perlu koneksi internet.
 
+## Cetak struk menggunakan printer Bluetooth
+
+1. Nyalakan printer, lalu pasangkan melalui pengaturan Bluetooth laptop atau HP.
+2. Pada Android, instal atau aktifkan layanan cetak/aplikasi resmi yang mendukung model printer thermal Anda. Beberapa printer ESC/POS memerlukan aplikasi atau driver khusus.
+3. Dari transaksi, tekan **Cetak struk** lalu pilih printer yang sudah dipasangkan di dialog cetak.
+4. Pada Windows, pasangkan printer lewat **Settings → Bluetooth & devices → Printers & scanners**, kemudian pilih printer di dialog cetak browser.
+5. Pada iPhone/iPad, pencetakan browser umumnya memerlukan AirPrint; printer thermal Bluetooth non-AirPrint mungkin perlu aplikasi resmi produsennya.
+
+Halaman web menggunakan dialog cetak standar browser dan tidak mengirim ESC/POS langsung ke Bluetooth. Karena itu, dukungan bergantung pada sistem operasi, browser, dan model printer. Jika printer tidak muncul di daftar cetak, coba aplikasi/driver resmi produsennya.
+
 ## Isolasi akun
 
 `supabase-schema.sql` mengaktifkan RLS pada seluruh tabel. Setiap akun mendapat ruang usaha terpisah. Jika jenis usaha yang ditulis mengandung “Bakso” atau “Dimsum”, menu awal akan disesuaikan; jenis usaha lain mendapat seluruh menu awal untuk diedit. Semua query aplikasi juga membawa ID usaha; RLS tetap menjadi pengaman utama di database.
