@@ -17,15 +17,16 @@ create table if not exists public.products (
   id text not null,
   name text not null check (char_length(name) between 1 and 70),
   category text not null
-    check (category in ('Dimsum', 'Bakso', 'Paket Hemat', 'Minuman', 'Es Teh', 'Topping/Ekstra')),
+    check (category in ('Dimsum', 'Bakso', 'Paket Hemat', 'Minuman', 'Teh Original', 'Teh Rasa', 'Topping/Ekstra')),
   price bigint not null check (price > 0),
   created_at timestamptz not null default now(),
   primary key (shop_id, id)
 );
 
 alter table public.products drop constraint if exists products_category_check;
+update public.products set category = 'Teh Original' where category = 'Es Teh';
 alter table public.products add constraint products_category_check
-  check (category in ('Dimsum', 'Bakso', 'Paket Hemat', 'Minuman', 'Es Teh', 'Topping/Ekstra'));
+  check (category in ('Dimsum', 'Bakso', 'Paket Hemat', 'Minuman', 'Teh Original', 'Teh Rasa', 'Topping/Ekstra'));
 
 create table if not exists public.sales (
   shop_id uuid not null references public.shops(id) on delete cascade,
