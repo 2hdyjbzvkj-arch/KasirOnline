@@ -1,11 +1,11 @@
-# Kasir Kuliner — Supabase
+# KasirOnline — Kasir Kuliner
 
 Aplikasi ini berjalan di browser dan menyimpan menu, transaksi, serta pengeluaran di Supabase. Pengguna mendaftar dengan email/password, memberi nama usaha, lalu menulis sendiri jenis usahanya (contoh: Bakso, Dimsum, atau usaha lain). Setiap akun memiliki usaha dan data yang terpisah; kebijakan Row Level Security (RLS) di database membatasi akses berdasarkan pemilik akun.
 
 ## 1. Siapkan Supabase
 
 1. Buat project di [supabase.com](https://supabase.com/).
-2. Buka **SQL Editor**, tempel seluruh isi `supabase-schema.sql`, lalu jalankan.
+2. Buka **SQL Editor**, tempel seluruh isi `supabase-schema.sql`, lalu jalankan. Jika project sudah pernah disiapkan sebelumnya, jalankan lagi untuk memperbarui kategori database.
 3. Buka **Project Settings → API** dan salin **Project URL** serta **Publishable key** (atau `anon` key untuk project lama).
 4. Di `index.html`, cari `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di awal JavaScript. Ganti nilai placeholder dengan URL dan key tersebut.
    - URL dan publishable/anon key memang dipakai oleh aplikasi browser.
