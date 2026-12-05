@@ -406,6 +406,7 @@
         $("#auth-form").dataset.mode=mode;
         $("#business-name-row").hidden=!signup;$("#business-type-row").hidden=!signup;
         $("#business-name").required=signup;
+        $("#business-type").required=signup;
         $("#auth-password-row").hidden=!passwordVisible;
         $("#auth-password").required=passwordVisible;
         $("#auth-password").autocomplete=signup?"new-password":"current-password";
