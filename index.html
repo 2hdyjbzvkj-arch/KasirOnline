@@ -80,12 +80,16 @@
         <label class="block text-xs font-semibold text-stone-600">Email
           <input id="auth-email" type="email" required autocomplete="email" class="input-field mt-1.5" placeholder="nama@email.com">
         </label>
-        <label class="block text-xs font-semibold text-stone-600">Password
+        <label id="auth-password-row" class="block text-xs font-semibold text-stone-600">Password
           <input id="auth-password" type="password" required minlength="6" autocomplete="current-password" class="input-field mt-1.5" placeholder="Minimal 6 karakter">
+        </label>
+        <label id="new-password-row" class="block text-xs font-semibold text-stone-600" hidden>Password baru
+          <input id="new-password" type="password" minlength="6" autocomplete="new-password" class="input-field mt-1.5" placeholder="Minimal 6 karakter">
         </label>
         <button id="auth-submit" type="submit" class="primary-button w-full mt-2">Masuk</button>
       </form>
-      <p class="text-center text-xs text-stone-500 mt-5"><span id="auth-switch-prompt">Belum punya akun?</span> <button id="auth-switch" type="button" class="font-bold text-orange-800 hover:underline">Daftar</button></p>
+      <div class="text-center mt-4"><button id="forgot-password" type="button" class="text-xs text-orange-800 font-semibold hover:underline">Lupa password?</button></div>
+      <p id="auth-switch-row" class="text-center text-xs text-stone-500 mt-4"><span id="auth-switch-prompt">Belum punya akun?</span> <button id="auth-switch" type="button" class="font-bold text-orange-800 hover:underline">Daftar</button></p>
       <p class="text-[11px] leading-relaxed text-stone-400 mt-5 text-center">Setiap akun memiliki menu, transaksi, dan laporan yang terpisah.</p>
     </div>
   </section>
@@ -102,7 +106,7 @@
         <button class="tab-button" data-view="reports">Riwayat &amp; Laporan</button>
         <button class="tab-button" data-view="expenses">Catat Pengeluaran</button>
       </nav>
-      <div class="flex items-center gap-2 shrink-0 mb-2 sm:mb-0"><button id="open-admin" class="secondary-button !text-xs !py-2 !px-3">⚙ Kelola Menu</button><button id="sign-out" class="secondary-button !text-xs !py-2 !px-3">Keluar</button></div>
+      <div class="flex items-center gap-2 shrink-0 mb-2 sm:mb-0"><button id="open-admin" class="secondary-button !text-xs !py-2 !px-3">⚙ Kelola Menu</button><button id="change-password" class="secondary-button !text-xs !py-2 !px-3">Ganti Password</button><button id="sign-out" class="secondary-button !text-xs !py-2 !px-3">Keluar</button></div>
     </div>
   </header>
 
@@ -232,6 +236,13 @@
         </form>
         <div class="table-wrap max-h-[60vh] overflow-y-auto border border-stone-100 rounded-xl"><table><thead class="sticky top-0"><tr><th>Menu</th><th>Kategori</th><th>Harga</th><th>Aksi</th></tr></thead><tbody id="admin-menu-table"></tbody></table></div>
       </div>
+      <div id="password-modal" class="modal-backdrop" hidden>
+        <div class="modal-card p-5">
+          <div class="flex justify-between items-start gap-3"><div><h2 class="font-extrabold text-lg">Ganti password</h2><p class="text-xs text-stone-500 mt-1">Tautan penggantian dikirim ke email pemilik akun.</p></div><button id="close-password-modal" class="secondary-button !py-1.5 !px-3" aria-label="Tutup">✕</button></div>
+          <p id="password-account-email" class="text-sm font-semibold mt-4"></p>
+          <button id="send-password-reset" class="primary-button w-full mt-4">Kirim tautan ganti password</button>
+        </div>
+      </div>
       <div class="px-5 pb-4 text-[11px] text-stone-400">Perubahan menu tersimpan di database usaha Anda.</div>
     </div>
   </div>
@@ -270,7 +281,7 @@
       let supabaseClient = null;
       let currentUser = null;
       let shop = null;
-      let signupFlowActive = false;
+      let authTransitionActive = false;
       const $ = selector => document.querySelector(selector);
       const $$ = selector => Array.from(document.querySelectorAll(selector));
       const notify = message => {
@@ -388,16 +399,27 @@
       }
       function setAuthMode(mode){
         const signup=mode==="signup";
+        const forgot=mode==="forgot";
+        const recovery=mode==="recovery";
+        const passwordVisible=!forgot&&!recovery;
         $("#auth-form").dataset.mode=mode;
         $("#business-name-row").hidden=!signup;$("#business-type-row").hidden=!signup;
         $("#business-name").required=signup;
+        $("#auth-password-row").hidden=!passwordVisible;
+        $("#auth-password").required=passwordVisible;
         $("#auth-password").autocomplete=signup?"new-password":"current-password";
-        $("#auth-submit").textContent=signup?"Buat akun":"Masuk";
+        $("#new-password-row").hidden=!recovery;
+        $("#new-password").required=recovery;
+        $("#auth-submit").textContent=signup?"Buat akun":forgot?"Kirim tautan reset":recovery?"Simpan password baru":"Masuk";
         $("#auth-switch-prompt").textContent=signup?"Sudah punya akun?":"Belum punya akun?";
         $("#auth-switch").textContent=signup?"Masuk":"Daftar";
+        $("#auth-switch-row").hidden=forgot||recovery;
+        $("#forgot-password").hidden=signup||forgot||recovery;
+        $("#auth-email").readOnly=recovery;
         showAuthMessage("");
       }
       $("#auth-switch").addEventListener("click",()=>setAuthMode($("#auth-form").dataset.mode==="signup"?"login":"signup"));
+      $("#forgot-password").addEventListener("click",()=>setAuthMode("forgot"));
       $("#auth-form").addEventListener("submit",async event=>{
         event.preventDefault();
         if(!supabaseClient)return;
@@ -406,12 +428,33 @@
         try{
           const email=$("#auth-email").value.trim();
           const password=$("#auth-password").value;
-          if($("#auth-form").dataset.mode==="signup"){
+          const mode=$("#auth-form").dataset.mode;
+          if(mode==="forgot"){
+            const redirectTo=["https:","http:"].includes(window.location.protocol)?window.location.origin:undefined;
+            const {error}=await supabaseClient.auth.resetPasswordForEmail(email,redirectTo?{redirectTo}:{});
+            if(error)throw error;
+            setAuthMode("login");
+            showAuthMessage("Jika email terdaftar, tautan untuk mengganti password akan dikirim. Periksa kotak masuk dan folder spam.");
+          }else if(mode==="recovery"){
+            authTransitionActive=true;
+            try{
+              const {error}=await supabaseClient.auth.updateUser({password:$("#new-password").value});
+              if(error)throw error;
+              const {error:signOutError}=await supabaseClient.auth.signOut({scope:"local"});
+              $("#auth-email").readOnly=false;
+              $("#auth-email").value="";
+              $("#new-password").value="";
+              setAuthMode("login");
+              showAuthMessage(signOutError
+                ?"Password berhasil diganti. Silakan kembali ke halaman masuk dan login ulang."
+                :"Password berhasil diganti. Silakan masuk dengan password baru.");
+            }finally{authTransitionActive=false;}
+          }else if(mode==="signup"){
             const businessName=$("#business-name").value.trim();
             const businessType=$("#business-type").value;
             const options={data:{business_name:businessName,business_type:businessType}};
             if(["https:","http:"].includes(window.location.protocol))options.emailRedirectTo=window.location.origin;
-            signupFlowActive=true;
+            authTransitionActive=true;
             try{
               const {data,error}=await supabaseClient.auth.signUp({email,password,options});
               if(error)throw error;
@@ -426,7 +469,7 @@
               showAuthMessage(signOutWarning||(data.session
                 ?"Akun berhasil dibuat. Silakan masuk dengan email dan password Anda."
                 :"Pendaftaran berhasil. Periksa email untuk konfirmasi, lalu masuk dengan email dan password Anda."),Boolean(signOutWarning));
-            }finally{signupFlowActive=false;}
+            }finally{authTransitionActive=false;}
           }else{
             const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
             if(error)throw error;
@@ -443,6 +486,25 @@
           showLogin("Anda sudah keluar dari akun.");
         }catch(error){notify(authError(error,"Gagal keluar"));}
       });
+      $("#change-password").addEventListener("click",()=>{
+        if(!currentUser)return;
+        $("#password-account-email").textContent=currentUser.email||"";
+        $("#password-modal").hidden=false;
+      });
+      $("#close-password-modal").addEventListener("click",()=>$("#password-modal").hidden=true);
+      $("#password-modal").addEventListener("click",event=>{if(event.target.id==="password-modal")event.currentTarget.hidden=true;});
+      $("#send-password-reset").addEventListener("click",async()=>{
+        if(!currentUser||!currentUser.email)return;
+        const button=$("#send-password-reset");
+        button.disabled=true;
+        try{
+          const {error}=await supabaseClient.auth.resetPasswordForEmail(currentUser.email,{redirectTo:window.location.origin});
+          if(error)throw error;
+          $("#password-modal").hidden=true;
+          notify("Tautan ganti password dikirim ke email pemilik akun. Periksa juga folder spam.");
+        }catch(error){notify(authError(error,"Gagal mengirim tautan ganti password"));}
+        finally{button.disabled=false;}
+      });
       async function initializeAuth(){
         const isConfigured=SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("YOUR-PROJECT")&&SUPABASE_ANON_KEY!=="YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
         if(!isConfigured){
@@ -454,12 +516,23 @@
         }
         supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
         supabaseClient.auth.onAuthStateChange((event,session)=>{
-          if(event==="SIGNED_OUT"){if(!signupFlowActive)showLogin();return;}
-          if(session&&!signupFlowActive)setTimeout(()=>loadWorkspace(session.user),0);
+          if(event==="PASSWORD_RECOVERY"){
+            $("#auth-gate").hidden=false;$("#app-shell").hidden=true;$("#auth-loading").hidden=true;
+            $("#auth-email").value=session&&session.user.email||"";
+            setAuthMode("recovery");
+            showAuthMessage("Buat password baru untuk akun Anda.");
+            return;
+          }
+          if(event==="SIGNED_OUT"){if(!authTransitionActive)showLogin();return;}
+          if(session&&!authTransitionActive)setTimeout(()=>loadWorkspace(session.user),0);
         });
         const {data,error}=await supabaseClient.auth.getSession();
         if(error){showAuthMessage(authError(error,"Gagal memeriksa sesi"),true);return;}
-        if(data.session)await loadWorkspace(data.session.user);
+        if(data.session&&window.location.hash.includes("type=recovery")){
+          $("#auth-email").value=data.session.user.email||"";
+          setAuthMode("recovery");
+          showAuthMessage("Buat password baru untuk akun Anda.");
+        }else if(data.session)await loadWorkspace(data.session.user);
       }
       setAuthMode("login");
       void initializeAuth().catch(error=>showAuthMessage(authError(error,"Gagal menghubungkan Supabase"),true));

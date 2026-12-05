@@ -19,6 +19,9 @@ Data lokal dari versi sebelumnya tidak diimpor otomatis. Aplikasi versi ini memb
 - Jika muncul pesan email/password tidak cocok, pastikan alamat yang dipakai sama dengan saat daftar dan konfirmasi email sudah dilakukan.
 - Jika masuk berhasil tetapi muncul pesan tabel atau profil usaha tidak ditemukan, jalankan `supabase-schema.sql` pada project Supabase yang sama dengan URL/key di aplikasi.
 - Jika muncul pesan API key atau koneksi, cocokkan Project URL dan publishable/anon key; jangan gunakan `service_role`.
+- Satu akun Supabase dapat dipakai login di beberapa perangkat menggunakan email/password yang sama. Sesi login tersimpan terpisah di tiap browser/perangkat.
+- Untuk mengganti password, masuk ke akun lalu pilih **Ganti Password**, atau tekan **Lupa password?** di halaman masuk. Tautan reset dikirim ke email pemilik akun. Di Supabase, pastikan alamat situs sudah diizinkan pada **Authentication → URL Configuration → Redirect URLs**.
+- Jika satu password dibagikan ke beberapa orang, semuanya memakai identitas dan akses akun yang sama. Hanya orang yang mengakses email pemilik yang dapat menyelesaikan reset password.
 
 ## 2. Hubungkan GitHub agar perubahan ter-deploy otomatis
 
