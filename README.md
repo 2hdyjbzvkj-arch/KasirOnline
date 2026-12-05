@@ -21,6 +21,7 @@ Data lokal dari versi sebelumnya tidak diimpor otomatis. Aplikasi versi ini memb
 - Jika muncul pesan API key atau koneksi, cocokkan Project URL dan publishable/anon key; jangan gunakan `service_role`.
 - Satu akun Supabase dapat dipakai login di beberapa perangkat menggunakan email/password yang sama. Sesi login tersimpan terpisah di tiap browser/perangkat.
 - Untuk mengganti password, masuk ke akun lalu pilih **Ganti Password**, atau tekan **Lupa password?** di halaman masuk. Tautan reset dikirim ke email pemilik akun. Di Supabase, pastikan alamat situs sudah diizinkan pada **Authentication → URL Configuration → Redirect URLs**.
+- Agar tautan reset membuka aplikasi online, minta tautan reset dari domain publik yang sudah dihosting (contoh `https://nama-aplikasi.netlify.app`), bukan dari `localhost` atau file `file:///`. Atur **Site URL** ke domain publik itu dan tambahkan domain yang sama pada **Redirect URLs** di Supabase. Bila reset diminta saat membuka localhost, tautan memang kembali ke localhost.
 - Jika satu password dibagikan ke beberapa orang, semuanya memakai identitas dan akses akun yang sama. Hanya orang yang mengakses email pemilik yang dapat menyelesaikan reset password.
 
 ## 2. Hubungkan GitHub agar perubahan ter-deploy otomatis

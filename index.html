@@ -273,6 +273,7 @@
       const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
       const localDateKey = date => { const d = new Date(date); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
       const formatDateTime = value => new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value));
+      const authRedirectUrl = () => ["https:","http:"].includes(window.location.protocol)?window.location.origin:undefined;
       let menus = [];
       let sales = [];
       let expenses = [];
@@ -330,6 +331,7 @@
         const code=String(error&&error.code||"");
         if(code==="email_not_confirmed"||/email not confirmed/i.test(detail))return "Email belum dikonfirmasi. Buka tautan konfirmasi di email, lalu coba masuk lagi.";
         if(/invalid login credentials/i.test(detail))return "Email atau password tidak cocok. Jika baru mendaftar, pastikan email sudah dikonfirmasi terlebih dahulu.";
+        if(/login tidak menghasilkan sesi/i.test(detail))return "Login belum mendapatkan sesi akun. Pastikan email sudah dikonfirmasi dan Project URL cocok dengan akun.";
         if(/invalid api key/i.test(detail))return "Supabase menolak API key. Pastikan Project URL dan publishable/anon key berasal dari project yang sama.";
         if(/failed to fetch|networkerror|load failed/i.test(detail))return "Tidak dapat menghubungi Supabase. Periksa koneksi internet, Project URL, dan status project.";
         if(/user already registered/i.test(detail))return "Email ini sudah terdaftar. Silakan masuk, atau gunakan fitur lupa password di Supabase.";
@@ -412,7 +414,7 @@
         $("#auth-password").autocomplete=signup?"new-password":"current-password";
         $("#new-password-row").hidden=!recovery;
         $("#new-password").required=recovery;
-        $("#auth-submit").textContent=signup?"Buat akun":forgot?"Kirim tautan reset":recovery?"Simpan password baru":"Masuk";
+        $("#auth-submit").textContent=authButtonLabel(mode);
         $("#auth-switch-prompt").textContent=signup?"Sudah punya akun?":"Belum punya akun?";
         $("#auth-switch").textContent=signup?"Masuk":"Daftar";
         $("#auth-switch-row").hidden=forgot||recovery;
@@ -421,20 +423,24 @@
         $("#auth-email").readOnly=recovery;
         showAuthMessage("");
       }
+      function authButtonLabel(mode){
+        return mode==="signup"?"Buat akun":mode==="forgot"?"Kirim tautan reset":mode==="recovery"?"Simpan password baru":"Masuk";
+      }
       $("#auth-switch").addEventListener("click",()=>setAuthMode($("#auth-form").dataset.mode==="signup"?"login":"signup"));
       $("#forgot-password").addEventListener("click",()=>setAuthMode("forgot"));
       $("#auth-back").addEventListener("click",()=>setAuthMode("login"));
       $("#auth-form").addEventListener("submit",async event=>{
         event.preventDefault();
-        if(!supabaseClient)return;
+        if(!supabaseClient){showAuthMessage("Belum terhubung ke Supabase. Periksa koneksi internet lalu muat ulang halaman.",true);return;}
         const submit=$("#auth-submit");
+        const mode=$("#auth-form").dataset.mode;
         submit.disabled=true;
+        submit.textContent=mode==="login"?"Memeriksa...":"Memproses...";
         try{
           const email=$("#auth-email").value.trim();
           const password=$("#auth-password").value;
-          const mode=$("#auth-form").dataset.mode;
           if(mode==="forgot"){
-            const redirectTo=["https:","http:"].includes(window.location.protocol)?window.location.origin:undefined;
+            const redirectTo=authRedirectUrl();
             const {error}=await supabaseClient.auth.resetPasswordForEmail(email,redirectTo?{redirectTo}:{});
             if(error)throw error;
             setAuthMode("login");
@@ -457,7 +463,8 @@
             const businessName=$("#business-name").value.trim();
             const businessType=$("#business-type").value;
             const options={data:{business_name:businessName,business_type:businessType}};
-            if(["https:","http:"].includes(window.location.protocol))options.emailRedirectTo=window.location.origin;
+            const redirectTo=authRedirectUrl();
+            if(redirectTo)options.emailRedirectTo=redirectTo;
             authTransitionActive=true;
             try{
               const {data,error}=await supabaseClient.auth.signUp({email,password,options});
@@ -477,10 +484,11 @@
           }else{
             const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
             if(error)throw error;
-            if(data.session)await loadWorkspace(data.session.user);
+            if(!data.session)throw new Error("Login tidak menghasilkan sesi.");
+            await loadWorkspace(data.session.user);
           }
         }catch(error){showAuthMessage(explainAuthError(error),true);}
-        finally{submit.disabled=false;}
+        finally{submit.disabled=false;submit.textContent=authButtonLabel($("#auth-form").dataset.mode);}
       });
       $("#sign-out").addEventListener("click",async()=>{
         if(!supabaseClient)return;
@@ -502,7 +510,8 @@
         const button=$("#send-password-reset");
         button.disabled=true;
         try{
-          const {error}=await supabaseClient.auth.resetPasswordForEmail(currentUser.email,{redirectTo:window.location.origin});
+          const redirectTo=authRedirectUrl();
+          const {error}=await supabaseClient.auth.resetPasswordForEmail(currentUser.email,redirectTo?{redirectTo}:{});
           if(error)throw error;
           $("#password-modal").hidden=true;
           notify("Tautan ganti password dikirim ke email pemilik akun. Periksa juga folder spam.");
