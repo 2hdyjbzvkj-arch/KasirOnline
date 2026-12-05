@@ -89,6 +89,7 @@
         <button id="auth-submit" type="submit" class="primary-button w-full mt-2">Masuk</button>
       </form>
       <div class="text-center mt-4"><button id="forgot-password" type="button" class="text-xs text-orange-800 font-semibold hover:underline">Lupa password?</button></div>
+      <div id="auth-back-row" class="text-center mt-4" hidden><button id="auth-back" type="button" class="text-xs text-orange-800 font-semibold hover:underline">← Kembali ke login</button></div>
       <p id="auth-switch-row" class="text-center text-xs text-stone-500 mt-4"><span id="auth-switch-prompt">Belum punya akun?</span> <button id="auth-switch" type="button" class="font-bold text-orange-800 hover:underline">Daftar</button></p>
       <p class="text-[11px] leading-relaxed text-stone-400 mt-5 text-center">Setiap akun memiliki menu, transaksi, dan laporan yang terpisah.</p>
     </div>
@@ -415,11 +416,13 @@
         $("#auth-switch").textContent=signup?"Masuk":"Daftar";
         $("#auth-switch-row").hidden=forgot||recovery;
         $("#forgot-password").hidden=signup||forgot||recovery;
+        $("#auth-back-row").hidden=!forgot;
         $("#auth-email").readOnly=recovery;
         showAuthMessage("");
       }
       $("#auth-switch").addEventListener("click",()=>setAuthMode($("#auth-form").dataset.mode==="signup"?"login":"signup"));
       $("#forgot-password").addEventListener("click",()=>setAuthMode("forgot"));
+      $("#auth-back").addEventListener("click",()=>setAuthMode("login"));
       $("#auth-form").addEventListener("submit",async event=>{
         event.preventDefault();
         if(!supabaseClient)return;
