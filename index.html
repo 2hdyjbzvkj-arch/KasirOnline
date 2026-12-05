@@ -284,6 +284,8 @@
       let currentUser = null;
       let shop = null;
       let authTransitionActive = false;
+      let realtimeChannel = null;
+      const pendingSaleIds = new Set();
       const $ = selector => document.querySelector(selector);
       const $$ = selector => Array.from(document.querySelectorAll(selector));
       const notify = message => {
@@ -344,7 +346,73 @@
           return true;
         }catch(error){notify(authError(error,context));return false;}
       }
+      function stopShopRealtime(){
+        if(realtimeChannel&&supabaseClient)supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel=null;
+      }
+      function upsertById(items,item){
+        const index=items.findIndex(existing=>existing.id===item.id);
+        if(index<0)items.push(item);
+        else items[index]=item;
+      }
+      function saleFromRow(item){
+        return {id:item.id,createdAt:item.created_at,items:Array.isArray(item.items)?item.items:[],total:Number(item.total),payment:item.payment,orderType:item.order_type,note:item.note||"",received:item.received===null?null:Number(item.received),change:Number(item.change_amount||0)};
+      }
+      function expenseFromRow(item){
+        return {id:item.id,date:item.expense_date,name:item.name,category:item.category,amount:Number(item.amount)};
+      }
+      function productFromRow(item){
+        return {id:item.id,name:item.name,category:item.category,price:Number(item.price)};
+      }
+      function applyRealtimeChange(table,payload,shopId){
+        if(!shop||shop.id!==shopId)return;
+        const row=payload.new||{};
+        const old=payload.old||{};
+        if(payload.eventType==="DELETE"){
+          if(old.shop_id&&old.shop_id!==shopId)return;
+          const id=old.id;
+          if(!id)return;
+          if(table==="sales"){sales=sales.filter(item=>item.id!==id);renderReports();}
+          else if(table==="expenses"){expenses=expenses.filter(item=>item.id!==id);renderExpenses();renderReports();}
+          else if(table==="products"){menus=menus.filter(item=>item.id!==id);cart=cart.filter(item=>item.id!==id);renderAll();}
+          return;
+        }
+        if(row.shop_id!==shopId)return;
+        if(table==="sales"){
+          const isNew=!sales.some(item=>item.id===row.id);
+          const sale=saleFromRow(row);
+          upsertById(sales,sale);
+          sales.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+          renderReports();
+          if(isNew&&!pendingSaleIds.has(sale.id))notify(`Transaksi baru diterima: ${sale.items.map(item=>item.name).join(", ")} — ${currency(sale.total)}`);
+        }else if(table==="expenses"){
+          const expense=expenseFromRow(row);
+          upsertById(expenses,expense);
+          expenses.sort((a,b)=>b.date.localeCompare(a.date));
+          renderExpenses();renderReports();
+        }else if(table==="products"){
+          const product=productFromRow(row);
+          upsertById(menus,product);
+          cart=cart.map(item=>item.id===product.id?{...item,...product}:item);
+          renderAdminMenu();renderAll();
+        }
+      }
+      function startShopRealtime(shopId){
+        stopShopRealtime();
+        const channelName=`shop-${shopId}-${makeId("tab")}`;
+        realtimeChannel=supabaseClient.channel(channelName);
+        ["sales","expenses","products"].forEach(table=>{
+          realtimeChannel.on("postgres_changes",{event:"*",schema:"public",table,filter:`shop_id=eq.${shopId}`},payload=>applyRealtimeChange(table,payload,shopId));
+        });
+        realtimeChannel.subscribe(status=>{
+          if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+            console.error(`Supabase Realtime ${status} for shop ${shopId}`);
+            notify("Sinkronisasi langsung terputus. Periksa koneksi dan aktifkan Realtime di Supabase.");
+          }
+        });
+      }
       function showLogin(message="",isError=false){
+        stopShopRealtime();
         currentUser=null;shop=null;menus=[];sales=[];expenses=[];cart=[];
         $("#app-shell").hidden=true;$("#auth-loading").hidden=true;$("#auth-gate").hidden=false;
         $("#admin-modal").hidden=true;$("#receipt-modal").hidden=true;
@@ -396,6 +464,7 @@
           $("#receipt-business-name").textContent=shop.name;
           $("#auth-loading").hidden=true;$("#app-shell").hidden=false;
           renderAll();
+          startShopRealtime(shop.id);
         })().catch(error=>showLogin(authError(error,"Tidak dapat memuat akun"),true));
         try{await loadWorkspace.promise;}
         finally{loadWorkspace.promise=null;loadWorkspace.userId=null;}
@@ -629,12 +698,13 @@
         if(payment==="Tunai"&&received<total){notify("Nominal uang diterima masih kurang dari total pembayaran.");$("#cash-received").focus();return;}
         const button=$("#process-sale"),sale={id:makeId("trx"),createdAt:new Date().toISOString(),items:cart.map(({id,name,price,quantity})=>({id,name,price,quantity})),total,payment,orderType:$("#order-type").value,note:$("#order-note").value.trim(),received:payment==="Tunai"?received:null,change:payment==="Tunai"?received-total:0};
         button.disabled=true;
+        pendingSaleIds.add(sale.id);
         try{
           const {error}=await supabaseClient.from("sales").insert({id:sale.id,shop_id:shop.id,created_at:sale.createdAt,items:sale.items,total:sale.total,payment:sale.payment,order_type:sale.orderType,note:sale.note||null,received:sale.received,change_amount:sale.change});
           if(error)throw error;
-          sales.unshift(sale);renderReports();showReceipt(sale);cart=[];$("#order-note").value="";$("#cash-received").value="";renderCart();notify("Transaksi tersimpan ke database.");
+          upsertById(sales,sale);sales.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));renderReports();showReceipt(sale);cart=[];$("#order-note").value="";$("#cash-received").value="";renderCart();notify("Transaksi tersimpan ke database.");
         }catch(error){notify(authError(error,"Transaksi gagal disimpan"));}
-        finally{button.disabled=!cart.length;}
+        finally{pendingSaleIds.delete(sale.id);button.disabled=!cart.length;}
       });
       function showReceipt(sale){
         $("#receipt-business-name").textContent=shop.name;
