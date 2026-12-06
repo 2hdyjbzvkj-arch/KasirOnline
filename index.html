@@ -609,16 +609,18 @@
         const extension={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[file.type];
         const path=`${shop.id}/${makeId("logo")}.${extension}`;
         const button=$("#change-logo");
+        let stage="mengunggah file ke Storage";
         button.disabled=true;
         try{
           const {error:uploadError}=await supabaseClient.storage.from("shop-logos").upload(path,file,{cacheControl:"3600",contentType:file.type});
           if(uploadError)throw uploadError;
+          stage="menyimpan lokasi logo ke profil usaha";
           const {data,error}=await supabaseClient.from("shops").update({logo_path:path}).eq("id",shop.id).select("id,logo_path").single();
           if(error)throw error;
           shop={...shop,logo_path:data.logo_path};
           renderBusinessLogo(shop.logo_path);
           notify("Logo usaha berhasil diperbarui.");
-        }catch(error){notify(authError(error,"Logo gagal diperbarui"));}
+        }catch(error){notify(authError(error,`Logo gagal saat ${stage}`));}
         finally{button.disabled=false;event.target.value="";}
       });
       $("#change-password").addEventListener("click",()=>{
