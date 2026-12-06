@@ -5,7 +5,7 @@ Aplikasi ini berjalan di browser dan menyimpan menu, transaksi, serta pengeluara
 ## 1. Siapkan Supabase
 
 1. Buat project di [supabase.com](https://supabase.com/).
-2. Buka **SQL Editor**, tempel seluruh isi `supabase-schema.sql`, lalu jalankan. Jika project sudah pernah disiapkan sebelumnya, jalankan lagi untuk memperbarui kategori database; data berkategori lama `Es Teh` akan dipindahkan ke `Teh Original`.
+2. Buka **SQL Editor**, tempel seluruh isi `supabase-schema.sql`, lalu jalankan. Untuk project yang sudah pernah dipakai, jalankan SQL terbaru lagi sebagai migrasi: transaksi dan akun lama tetap disimpan, kategori `Es Teh` dipindahkan ke `Teh Original`, dan nomor transaksi harian ditambahkan pada transaksi lama.
 3. Buka **Project Settings → API** dan salin **Project URL** serta **Publishable key** (atau `anon` key untuk project lama).
 4. Di `index.html`, cari `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di awal JavaScript. Ganti nilai placeholder dengan URL dan key tersebut.
    - URL dan publishable/anon key memang dipakai oleh aplikasi browser.
@@ -21,6 +21,8 @@ Data lokal dari versi sebelumnya tidak diimpor otomatis. Aplikasi versi ini memb
 - Jika muncul pesan API key atau koneksi, cocokkan Project URL dan publishable/anon key; jangan gunakan `service_role`.
 - Satu akun Supabase dapat dipakai login di beberapa perangkat menggunakan email/password yang sama. Sesi login tersimpan terpisah di tiap browser/perangkat.
 - Transaksi, perubahan menu, dan pengeluaran tersinkron langsung ke perangkat lain yang sedang login ke usaha/akun yang sama. Jalankan ulang `supabase-schema.sql` agar tabel masuk ke publikasi Realtime, lalu deploy versi `index.html` terbaru. Akun/usaha lain tidak menerima perubahan tersebut.
+- Setiap usaha dapat mengunggah logo PNG/JPG/WebP maksimal 2 MB lewat tombol **Ubah Logo**. Logo disimpan di Supabase Storage pada folder usaha masing-masing; bucket logo bersifat publik agar bisa tampil pada struk, tetapi data transaksi tetap dibatasi RLS.
+- Nomor transaksi dibuat otomatis oleh database dan berurutan per usaha, dimulai dari 1 lagi setiap hari menurut waktu WIB. Transaksi lama tetap ada dan mendapat nomor harian saat migrasi SQL dijalankan.
 - Untuk mengganti password, masuk ke akun lalu pilih **Ganti Password**, atau tekan **Lupa password?** di halaman masuk. Tautan reset dikirim ke email pemilik akun. Di Supabase, pastikan alamat situs sudah diizinkan pada **Authentication → URL Configuration → Redirect URLs**.
 - Agar tautan reset membuka aplikasi online, minta tautan reset dari domain publik yang sudah dihosting (contoh `https://nama-aplikasi.netlify.app`), bukan dari `localhost` atau file `file:///`. Atur **Site URL** ke domain publik itu dan tambahkan domain yang sama pada **Redirect URLs** di Supabase. Bila reset diminta saat membuka localhost, tautan memang kembali ke localhost.
 - Jika satu password dibagikan ke beberapa orang, semuanya memakai identitas dan akses akun yang sama. Hanya orang yang mengakses email pemilik yang dapat menyelesaikan reset password.

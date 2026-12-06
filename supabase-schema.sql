@@ -5,9 +5,11 @@ create table if not exists public.shops (
   owner_id uuid not null unique references auth.users(id) on delete cascade,
   name text not null check (char_length(name) between 1 and 70),
   business_type text not null default 'Dimsum & Bakso',
+  logo_path text,
   created_at timestamptz not null default now()
 );
 
+alter table public.shops add column if not exists logo_path text;
 alter table public.shops drop constraint if exists shops_business_type_check;
 alter table public.shops add constraint shops_business_type_check
   check (char_length(business_type) between 1 and 70);
@@ -39,8 +41,90 @@ create table if not exists public.sales (
   note text,
   received bigint,
   change_amount bigint not null default 0 check (change_amount >= 0),
+  transaction_date date not null,
+  daily_number integer not null check (daily_number > 0),
   primary key (shop_id, id)
 );
+
+alter table public.sales add column if not exists transaction_date date;
+alter table public.sales add column if not exists daily_number integer;
+
+with ranked_sales as (
+  select
+    shop_id,
+    id,
+    (created_at at time zone 'Asia/Jakarta')::date as sale_date,
+    row_number() over (
+      partition by shop_id, (created_at at time zone 'Asia/Jakarta')::date
+      order by created_at, id
+    )::integer as sale_number
+  from public.sales
+  where transaction_date is null or daily_number is null
+)
+update public.sales as target
+set transaction_date = ranked_sales.sale_date,
+    daily_number = ranked_sales.sale_number
+from ranked_sales
+where target.shop_id = ranked_sales.shop_id
+  and target.id = ranked_sales.id;
+
+alter table public.sales alter column transaction_date set not null;
+alter table public.sales alter column daily_number set not null;
+
+create unique index if not exists sales_shop_date_daily_number_uidx
+  on public.sales (shop_id, transaction_date, daily_number);
+
+create or replace function public.create_sale(
+  p_id text,
+  p_shop_id uuid,
+  p_items jsonb,
+  p_total bigint,
+  p_payment text,
+  p_order_type text,
+  p_note text,
+  p_received bigint,
+  p_change_amount bigint
+)
+returns table (created_at timestamptz, transaction_date date, daily_number integer)
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  sale_time timestamptz := now();
+  sale_date date := (sale_time at time zone 'Asia/Jakarta')::date;
+  next_number integer;
+begin
+  if not exists (
+    select 1
+    from public.shops
+    where shops.id = p_shop_id
+      and shops.owner_id = (select auth.uid())
+  ) then
+    raise exception 'Akun tidak memiliki akses ke usaha ini.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(p_shop_id::text || ':' || sale_date::text, 0));
+
+  select coalesce(max(sales.daily_number), 0) + 1
+    into next_number
+    from public.sales
+    where sales.shop_id = p_shop_id
+      and sales.transaction_date = sale_date;
+
+  insert into public.sales (
+    shop_id, id, created_at, items, total, payment, order_type, note,
+    received, change_amount, transaction_date, daily_number
+  ) values (
+    p_shop_id, p_id, sale_time, p_items, p_total, p_payment, p_order_type, p_note,
+    p_received, p_change_amount, sale_date, next_number
+  );
+
+  return query select sale_time, sale_date, next_number;
+end;
+$$;
+
+revoke all on function public.create_sale(text, uuid, jsonb, bigint, text, text, text, bigint, bigint) from public;
+grant execute on function public.create_sale(text, uuid, jsonb, bigint, text, text, text, bigint, bigint) to authenticated;
 
 create table if not exists public.expenses (
   shop_id uuid not null references public.shops(id) on delete cascade,
@@ -67,11 +151,11 @@ begin
   if not exists (
     select 1 from pg_publication where pubname = 'supabase_realtime'
   ) then
-    raise notice 'Publication supabase_realtime was not found; enable Realtime for products, sales, and expenses in Supabase.';
+    raise notice 'Publication supabase_realtime was not found; enable Realtime for shops, products, sales, and expenses in Supabase.';
     return;
   end if;
 
-  foreach table_name in array array['products', 'sales', 'expenses'] loop
+  foreach table_name in array array['shops', 'products', 'sales', 'expenses'] loop
     if not exists (
       select 1
       from pg_publication_tables
@@ -169,3 +253,51 @@ grant select, insert, update, delete on public.shops to authenticated;
 grant select, insert, update, delete on public.products to authenticated;
 grant select, insert, update, delete on public.sales to authenticated;
 grant select, insert, update, delete on public.expenses to authenticated;
+
+insert into storage.buckets (id, name, public)
+values ('shop-logos', 'shop-logos', true)
+on conflict (id) do update set public = excluded.public;
+
+drop policy if exists "Shop owners read logo files" on storage.objects;
+create policy "Shop owners read logo files"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'shop-logos'
+    and exists (
+      select 1 from public.shops
+      where shops.id::text = (storage.foldername(name))[1]
+        and shops.owner_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Shop owners upload logo files" on storage.objects;
+create policy "Shop owners upload logo files"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'shop-logos'
+    and exists (
+      select 1 from public.shops
+      where shops.id::text = (storage.foldername(name))[1]
+        and shops.owner_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Shop owners update logo files" on storage.objects;
+create policy "Shop owners update logo files"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'shop-logos'
+    and exists (
+      select 1 from public.shops
+      where shops.id::text = (storage.foldername(name))[1]
+        and shops.owner_id = (select auth.uid())
+    )
+  )
+  with check (
+    bucket_id = 'shop-logos'
+    and exists (
+      select 1 from public.shops
+      where shops.id::text = (storage.foldername(name))[1]
+        and shops.owner_id = (select auth.uid())
+    )
+  );
